@@ -441,6 +441,17 @@ alongside these (section 20); the question-level CI is unchanged.
   imbalanced categories.
 - **Elo.** Order-dependent and relative to the pool; it does not replace the win-rate
   statistics.
+- **Bradley-Terry (`--ratings bradley-terry`).** A Bradley-Terry model is fitted to all
+  usable comparisons at once by maximum likelihood with the MM algorithm (no
+  dependencies; models in stable sorted order; stops when the largest per-iteration
+  change in log strength is below 1e-10, at most 10,000 iterations). Ties count as half
+  a win for each model; `neither` is excluded from the fit but kept in the win-rate
+  summary. Log strengths are centred on the pool and relative to it; comparisons are
+  treated as independent, so task clustering and annotator effects are not modelled and
+  no intervals are reported yet. If the comparison graph is disconnected, or the win
+  digraph is not strongly connected (no finite maximum-likelihood fit, e.g. a model
+  that never wins or never loses), the ratings are reported unavailable with the reason
+  instead of ranks.
 
 ## 17. Opt-in evaluation confidence intervals
 

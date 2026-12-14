@@ -520,6 +520,7 @@ Analyse validated annotations (win rates, agreement, optional Elo).
 | `--confidence-level` |  | `0.95` |  |  |
 | `--resamples` |  | `10000` |  |  |
 | `--elo` |  |  |  | Also report Elo ratings (relative; see limitations). |
+| `--ratings` |  |  | `bradley-terry` | v0.6.0: also report Bradley-Terry ratings fitted by maximum likelihood (ties count half a win; see limitations). |
 | `--compare-metric` |  |  |  | v0.5.0: report how often this metric picks the same winner as the human majority. |
 | `--experiments-dir` |  |  |  | v0.5.0: where the key's runs are stored. |
 | `--metric-results` |  |  |  | v0.5.0: evaluation files for models A and B when the key was built from --results. |

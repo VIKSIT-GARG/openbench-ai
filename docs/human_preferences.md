@@ -108,6 +108,13 @@ Without `--format`, `preferences analyze` uses the `--output` extension (`.md`, 
 
 Analyse several model pairs at once by passing several keys, for example `--key k_ab.json k_bc.json`; Elo then covers every model involved.
 
+**Bradley-Terry ratings (optional, `--ratings bradley-terry`, v0.6.0)**
+
+- A Bradley-Terry model is fitted to all comparisons at once by maximum likelihood (the MM algorithm, no extra dependencies), so unlike Elo it does not depend on update order.
+- Ties count as half a win for each model. `neither` annotations are excluded from the fit but remain in the win-rate summary and counts above.
+- Reported per model: a log strength (centred so the pool mean is 0; exponentiating the difference of two log strengths gives their fitted odds), the corresponding strength, and a rank. Models are processed in stable sorted order and the tolerance/iteration count are reported in the output.
+- *Assumptions and limits:* log strengths are relative to this pool of models, prompts and annotators. Comparisons are treated as independent; clustering by task and annotator effects are not modelled, and no uncertainty intervals are reported yet. When the comparison graph is disconnected, or no finite fit exists (for example a model that never wins or never loses), the analysis says so and shows no ratings or ranks instead of misleading numbers.
+
 The analysis output is **unblinded**, because it joins annotations with the key. Do not share it with annotators who are still working.
 
 ## 5. Does a metric or a judge agree with people? (v0.5.0)
