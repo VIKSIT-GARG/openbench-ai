@@ -1,9 +1,8 @@
-"""Bradley-Terry ratings for preferences analyze (#91, v0.6.0 slice).
+"""Bradley-Terry ratings for preferences analyze (#91, v0.6.0).
 
 The MM maximum-likelihood fit is checked against hand-computed reference cases
 (known strengths/odds), plus ties, 'neither' exclusion, disconnected graphs,
 all-win/all-loss pairs with no finite fit, and unchanged default output.
-Seeded bootstrap rating/rank intervals are a later slice (same PR).
 """
 
 from __future__ import annotations
@@ -16,6 +15,7 @@ import pytest
 from openbench import preferences as prefs
 from openbench.cli import build_parser, main
 from openbench.exceptions import ConfigurationError
+from openbench.reporting_v040 import render_preferences
 
 
 def _fit(models, comparisons, **kw):
@@ -70,6 +70,29 @@ def test_result_is_independent_of_input_order():
     shuffled = _fit(["C", "B", "A"], list(reversed(comparisons)))
     assert forward["available"] and shuffled["available"]
     assert forward["ratings"] == shuffled["ratings"]
+
+
+def test_analytically_equal_top_strengths_share_rank():
+    # Strengths are analytically 2:2:1 (A and B both beat C 2:1 in differently
+    # sized samples and split their own games). Stopping error leaves A and B
+    # slightly apart numerically, so ranking uses the documented tolerance.
+    comparisons = (
+        [("A", "C", 1.0)] * 20 + [("A", "C", 0.0)] * 10
+        + [("B", "C", 1.0)] * 2 + [("B", "C", 0.0)]
+        + [("A", "B", 1.0), ("A", "B", 0.0)]
+    )
+    fit = _fit(["A", "B", "C"], comparisons)
+    assert fit["available"]
+    assert fit["strengths"]["A"] == pytest.approx(0.4, rel=1e-6)
+    assert fit["strengths"]["B"] == pytest.approx(0.4, rel=1e-6)
+    assert fit["strengths"]["C"] == pytest.approx(0.2, rel=1e-6)
+    assert fit["ranks"] == {"A": 1, "B": 1, "C": 3}
+
+
+def test_loose_convergence_tolerance_does_not_tie_distinct_strengths():
+    comparisons = [("A", "B", 1.0)] * 3 + [("A", "B", 0.0)]
+    fit = _fit(["A", "B"], comparisons, tolerance=0.2)
+    assert fit["ranks"] == {"A": 1, "B": 2}
 
 
 # -- ties and 'neither' -------------------------------------------------------
@@ -155,6 +178,33 @@ def test_non_convergence_is_reported_not_ranked():
     assert not fit["available"]
     assert {p["code"] for p in fit["problems"]} == {"did_not_converge"}
     assert fit["convergence"]["iterations"] == 1
+
+
+def test_near_degenerate_split_reports_did_not_converge_at_default_limits():
+    # A-B and C-D each split 500-500, and B beats C 2-1. The analytic strengths
+    # are 2:2:1:1 (1/3, 1/3, 1/6, 1/6), but convergence is slow.
+    comparisons = (
+        [("A", "B", 1.0)] * 500 + [("A", "B", 0.0)] * 500
+        + [("C", "D", 1.0)] * 500 + [("C", "D", 0.0)] * 500
+        + [("B", "C", 1.0)] * 2 + [("B", "C", 0.0)]
+    )
+    fit = _fit(["A", "B", "C", "D"], comparisons)
+    assert not fit["available"]
+    assert {p["code"] for p in fit["problems"]} == {"did_not_converge"}
+    assert fit["convergence"]["converged"] is False
+    assert fit["convergence"]["iterations"] == prefs.BRADLEY_TERRY_MAX_ITERATIONS
+    assert fit["ratings"] == {m: None for m in ("A", "B", "C", "D")}
+    assert fit["strengths"] == {m: None for m in ("A", "B", "C", "D")}
+    assert fit["ranks"] == {m: None for m in ("A", "B", "C", "D")}
+    assert fit["order"] == []
+
+    larger = _fit(["A", "B", "C", "D"], comparisons, max_iterations=20_000)
+    assert larger["available"] and larger["convergence"]["converged"] is True
+    assert larger["convergence"]["iterations"] > prefs.BRADLEY_TERRY_MAX_ITERATIONS
+    assert larger["ranks"] == {"A": 1, "B": 1, "C": 3, "D": 3}
+    expected = {"A": 1 / 3, "B": 1 / 3, "C": 1 / 6, "D": 1 / 6}
+    for model, strength in expected.items():
+        assert larger["strengths"][model] == pytest.approx(strength, rel=1e-6)
 
 
 # -- analyzer integration -----------------------------------------------------
@@ -258,6 +308,7 @@ def test_default_output_has_no_bradley_terry_key_and_is_unchanged():
     for field in ("pairs", "agreement", "per_annotator", "position_bias", "methodology", "warnings"):
         assert flagged[field] == default[field], field
     assert flagged["bradley_terry"]["available"] is True
+    assert render_preferences(flagged, "csv") == render_preferences(default, "csv")
     with pytest.raises(ConfigurationError):
         _analyzer(key).analyze(anns, ratings="elo")
 
@@ -269,7 +320,37 @@ def test_help_text_starts_with_v060():
     pref_sub = next(a for a in analyze if type(a).__name__ == "_SubParsersAction")
     ratings_action = next(a for a in pref_sub.choices["analyze"]._actions if "--ratings" in a.option_strings)  # noqa: SLF001
     assert ratings_action.help.startswith("v0.6.0:")
+    assert "JSON and Markdown" in ratings_action.help
+    assert "not CSV" in ratings_action.help
     assert ratings_action.choices == ["bradley-terry"]
+
+
+def test_markdown_renders_disconnected_components_on_their_own_lines():
+    a, b = _source("model-a", "alpha-model"), _source("model-b", "beta-model")
+    c, d = _source("model-c", "gamma-model"), _source("model-d", "delta-model")
+    key_ab = prefs.PreferenceTaskBuilder(0).build(a, b).key
+    key_cd = prefs.PreferenceTaskBuilder(0).build(c, d).key
+    annotations = []
+    for key, prefix in ((key_ab, "ab"), (key_cd, "cd")):
+        ids = [t["task_id"] for t in key["tasks"]]
+        for i, model_outcome in enumerate(("A", "B")):
+            tid = ids[i]
+            annotations.append(prefs.PreferenceAnnotation(
+                annotation_id=f"{prefix}-{i}", task_id=tid, annotator_id="r1",
+                outcome=_display_outcome(key, tid, model_outcome),
+            ))
+    report = prefs.PreferenceAnalyzer([key_ab, key_cd], resamples=200).analyze(
+        annotations, ratings="bradley-terry")
+    bt = report["bradley_terry"]
+    assert not bt["available"]
+    assert {p["code"] for p in bt["problems"]} == {"disconnected_graph"}
+    assert bt["components"] == [["model-a", "model-b"], ["model-c", "model-d"]]
+    markdown = render_preferences(report, "markdown")
+    assert "- Comparison graph components:\n  - model-a, model-b\n  - model-c, model-d" in markdown
+    assert "Comparison graph components: [[" not in markdown
+    # JSON structure is unchanged: components stays a list of model lists.
+    json_report = json.loads(render_preferences(report, "json"))
+    assert json_report["bradley_terry"]["components"] == bt["components"]
 
 
 # -- CLI end to end -------------------------------------------------------------

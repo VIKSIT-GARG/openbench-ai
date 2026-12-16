@@ -77,6 +77,8 @@ ELO_LIMITATION = (
 #: or after the iteration limit, whichever comes first.
 BRADLEY_TERRY_TOLERANCE = 1e-10
 BRADLEY_TERRY_MAX_ITERATIONS = 10_000
+#: Allow for stopping error without widening ties when callers loosen the solver tolerance.
+BRADLEY_TERRY_RANK_TOLERANCE = 1e-9
 BRADLEY_TERRY_LIMITATION = (
     "Bradley-Terry log strengths are relative to this pool of models, prompts and annotators. "
     "Ties count as half a win for each model and 'neither' annotations are excluded from the "
@@ -785,8 +787,9 @@ def fit_bradley_terry(
     win digraph (an edge a -> b when a scored > 0 against b) is not strongly connected --
     for example a model that never wins or never loses. Those cases are reported
     (``available`` is false, ratings and ranks are ``None``) instead of returning
-    misleading numbers. Tolerances: iterations stop when the largest per-iteration change
-    in log strength is below ``tolerance`` or after ``max_iterations`` updates.
+    misleading numbers. Iterations stop when the largest per-iteration change in log
+    strength is below ``tolerance`` or after ``max_iterations`` updates. Models within
+    1e-9 of the highest log strength in their rank share that rank (e.g. 1, 1, 3).
     """
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not 0 < tolerance < 1:
         raise ValueError("tolerance must be a number in (0, 1)")
@@ -951,11 +954,12 @@ def fit_bradley_terry(
     log_ratings = {ordered[i]: math.log(pi[i]) - mean_log for i in range(n)}
     ranking = sorted(ordered, key=lambda m: (-log_ratings[m], m))
     ranks: dict[str, int] = {}
-    for pos, model in enumerate(ranking):
-        if pos == 0 or log_ratings[model] != log_ratings[ranking[pos - 1]]:
-            ranks[model] = pos + 1
-        else:
-            ranks[model] = ranks[ranking[pos - 1]]
+    rank = 1
+    for pos, model in enumerate(ranking, start=1):
+        # Compare with the first model in the rank to avoid chaining near-ties.
+        if log_ratings[ranking[rank - 1]] - log_ratings[model] > BRADLEY_TERRY_RANK_TOLERANCE:
+            rank = pos
+        ranks[model] = rank
     result.update({
         "available": True,
         "ratings": {m: log_ratings[m] for m in ordered},

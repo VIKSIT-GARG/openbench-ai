@@ -112,8 +112,10 @@ Analyse several model pairs at once by passing several keys, for example `--key 
 
 - A Bradley-Terry model is fitted to all comparisons at once by maximum likelihood (the MM algorithm, no extra dependencies), so unlike Elo it does not depend on update order.
 - Ties count as half a win for each model. `neither` annotations are excluded from the fit but remain in the win-rate summary and counts above.
-- Reported per model: a log strength (centred so the pool mean is 0; exponentiating the difference of two log strengths gives their fitted odds), the corresponding strength, and a rank. Models are processed in stable sorted order and the tolerance/iteration count are reported in the output.
-- *Assumptions and limits:* log strengths are relative to this pool of models, prompts and annotators. Comparisons are treated as independent; clustering by task and annotator effects are not modelled, and no uncertainty intervals are reported yet. When the comparison graph is disconnected, or no finite fit exists (for example a model that never wins or never loses), the analysis says so and shows no ratings or ranks instead of misleading numbers.
+- Each model gets a strength, a log strength centred on the pool mean, and a rank. Exponentiating the difference between two log strengths gives their fitted odds. Models within `1e-9` of the highest log strength in a rank share that rank (for example, 1, 1, 3).
+- Bradley-Terry ratings are included in JSON and Markdown reports. CSV output keeps its fixed preference table and does not include them.
+- The report includes the convergence tolerance and iteration count. If the comparison graph is disconnected, no finite fit exists, or the algorithm reaches its limit without converging, the report explains why ratings and ranks are unavailable.
+- *Assumptions and limits.* Log strengths are relative to this pool of models, prompts and annotators. The fit treats comparisons as independent and omits task clustering and annotator effects. It provides point estimates only.
 
 The analysis output is **unblinded**, because it joins annotations with the key. Do not share it with annotators who are still working.
 

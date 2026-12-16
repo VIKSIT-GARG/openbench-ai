@@ -1190,8 +1190,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--ratings",
         choices=["bradley-terry"],
         default=None,
-        help="v0.6.0: also report Bradley-Terry ratings fitted by maximum likelihood (ties count "
-        "half a win; see limitations).",
+        help="v0.6.0: include maximum-likelihood Bradley-Terry ratings in JSON and Markdown "
+        "(not CSV). Ties count as half a win.",
     )
     pa.add_argument(
         "--compare-metric",

@@ -421,7 +421,13 @@ def render_preferences(payload: dict[str, Any], fmt_name: str) -> str:
             lines += ["Bradley-Terry ratings are **unavailable** for this pool; no ratings or ranks are shown."]
             for problem in bt.get("problems", []):
                 lines.append(f"- `{problem['code']}`: {problem['message']}")
-            lines.append(f"- Comparison graph components: {bt.get('components')}")
+            components = bt.get("components") or []
+            if components:
+                lines.append("- Comparison graph components:")
+                for component in components:
+                    lines.append(f"  - {', '.join(component)}")
+            else:
+                lines.append("- Comparison graph components: none")
         lines += ["", f"_{bt['limitations']}_"]
     if p.get("metric_agreement"):
         from openbench.reporting_v050 import render_agreement_md

@@ -448,10 +448,14 @@ alongside these (section 20); the question-level CI is unchanged.
   a win for each model; `neither` is excluded from the fit but kept in the win-rate
   summary. Log strengths are centred on the pool and relative to it; comparisons are
   treated as independent, so task clustering and annotator effects are not modelled and
-  no intervals are reported yet. If the comparison graph is disconnected, or the win
-  digraph is not strongly connected (no finite maximum-likelihood fit, e.g. a model
-  that never wins or never loses), the ratings are reported unavailable with the reason
-  instead of ranks.
+  the fit provides point estimates only. To allow for numerical error, models within
+  `1e-9` of the highest log strength in a rank share that rank (e.g. 1, 1, 3).
+  Ratings appear in JSON and Markdown. CSV keeps its fixed preference table.
+  A disconnected comparison graph or a win digraph that is not strongly connected
+  (e.g. a model that never wins or never loses) prevents a finite, identifiable fit.
+  Even a finite fit can converge slowly when few comparisons connect two groups.
+  If the iteration limit is reached without convergence, the report gives the reason
+  `did_not_converge` and withholds ratings and ranks.
 
 ## 17. Opt-in evaluation confidence intervals
 
