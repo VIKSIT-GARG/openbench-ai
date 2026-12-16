@@ -100,3 +100,16 @@ Datasets live under `datasets/<category>/<name>.jsonl`. Every line must be a val
 - Follow **PEP 8** and keep line lengths within 100 characters (`pyproject.toml` configures Ruff with `E, F, I, B, UP, N`).
 - Use raw docstrings (`r"""..."""`) whenever a docstring contains LaTeX formulas or backslashes so `pytest -W error::SyntaxWarning` passes cleanly.
 - Document known methodological limitations of any new metric or dataset clearly.
+
+---
+
+## Optional: pre-commit
+
+Ruff lint is checked in CI. To run the same Ruff check automatically on each commit:
+
+```bash
+pip install -e ".[dev]"
+pre-commit install
+```
+
+The hooks use Ruff version 0.17.6, pinned in `.pre-commit-config.yaml` and in both CI workflows, so local and CI results agree.

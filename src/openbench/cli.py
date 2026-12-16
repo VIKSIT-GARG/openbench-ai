@@ -23,6 +23,8 @@ from openbench.adapters import (
     DEFAULT_ANTHROPIC_API_KEY_ENV,
     DEFAULT_ANTHROPIC_ENDPOINT,
     DEFAULT_API_KEY_ENV,
+    DEFAULT_GEMINI_API_KEY_ENV,
+    DEFAULT_GEMINI_ENDPOINT,
     DEFAULT_OLLAMA_ENDPOINT,
     DEFAULT_OPENAI_COMPATIBLE_ENDPOINT,
     PROVIDER_REGISTRY,
@@ -114,7 +116,7 @@ _DOCTOR_EXTRAS: tuple[tuple[str, tuple[str, ...], str], ...] = (
 #: Names under which the OpenAI-compatible provider can be selected.
 _OPENAI_COMPATIBLE_NAMES = frozenset({"openai_compatible", "openai", "openai-compatible"})
 #: Providers that accept --system-prompt / --system-prompt-file.
-_SYSTEM_PROMPT_PROVIDERS = _OPENAI_COMPATIBLE_NAMES | {"anthropic"}
+_SYSTEM_PROMPT_PROVIDERS = _OPENAI_COMPATIBLE_NAMES | {"anthropic", "gemini"}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -354,24 +356,61 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history_subparsers = history_parser.add_subparsers(dest="history_action")
     hist_list_parser = history_subparsers.add_parser("list")
-    hist_list_parser.add_argument("--store", type=str, default=None)
-    hist_list_parser.add_argument("--model", type=str, default=None)
-    hist_list_parser.add_argument("--dataset", type=str, default=None)
-    hist_list_parser.add_argument("--format", choices=["text", "json", "csv", "markdown"], default="text")
+    hist_list_parser.add_argument(
+        "--store",
+        type=str,
+        default=None,
+        help="Path to the history JSONL store (default: results/history.jsonl).",
+    )
+    hist_list_parser.add_argument(
+        "--model", type=str, default=None, help="List only the runs that used this model."
+    )
+    hist_list_parser.add_argument(
+        "--dataset", type=str, default=None, help="List only the runs that used this dataset."
+    )
+    hist_list_parser.add_argument(
+        "--format",
+        choices=["text", "json", "csv", "markdown"],
+        default="text",
+        help="Output format (default: text).",
+    )
 
     hist_show_parser = history_subparsers.add_parser("show")
-    hist_show_parser.add_argument("evaluation_id", type=str)
-    hist_show_parser.add_argument("--store", type=str, default=None)
-    hist_show_parser.add_argument("--format", choices=["text", "json"], default="text")
+    hist_show_parser.add_argument(
+        "evaluation_id", type=str, help="Evaluation ID to inspect (from 'openbench history list')."
+    )
+    hist_show_parser.add_argument(
+        "--store",
+        type=str,
+        default=None,
+        help="Path to the history JSONL store (default: results/history.jsonl).",
+    )
+    hist_show_parser.add_argument(
+        "--format", choices=["text", "json"], default="text", help="Output format (default: text)."
+    )
 
     hist_compare_parser = history_subparsers.add_parser(
         "compare",
         help="Show score changes between two recorded evaluations.",
     )
-    hist_compare_parser.add_argument("baseline_id", type=str)
-    hist_compare_parser.add_argument("latest_id", type=str)
-    hist_compare_parser.add_argument("--store", type=str, default=None)
-    hist_compare_parser.add_argument("--format", choices=["text", "json", "markdown"], default="text")
+    hist_compare_parser.add_argument(
+        "baseline_id", type=str, help="Baseline evaluation ID (from 'openbench history list')."
+    )
+    hist_compare_parser.add_argument(
+        "latest_id", type=str, help="Latest evaluation ID (from 'openbench history list')."
+    )
+    hist_compare_parser.add_argument(
+        "--store",
+        type=str,
+        default=None,
+        help="Path to the history JSONL store (default: results/history.jsonl).",
+    )
+    hist_compare_parser.add_argument(
+        "--format",
+        choices=["text", "json", "markdown"],
+        default="text",
+        help="Output format (default: text).",
+    )
 
     # 8. export (v0.2.0 preserved)
     export_parser = subparsers.add_parser(
@@ -472,20 +511,20 @@ def build_parser() -> argparse.ArgumentParser:
         type=str,
         default=None,
         help="v0.5.0: environment variable holding the API key for hosted HTTP providers "
-        "(default: OPENAI_API_KEY for openai_compatible, ANTHROPIC_API_KEY for anthropic). "
-        "The key itself is never stored.",
+        "(default: OPENAI_API_KEY for openai_compatible, ANTHROPIC_API_KEY for anthropic, "
+        "GEMINI_API_KEY for gemini). The key itself is never stored.",
     )
     run_parser.add_argument(
         "--system-prompt",
         type=str,
         default=None,
-        help="v0.6.0: system prompt for openai_compatible or anthropic; overrides provider.system_prompt.",
+        help="v0.6.0: system prompt for openai_compatible, anthropic, or gemini; overrides provider.system_prompt.",
     )
     run_parser.add_argument(
         "--system-prompt-file",
         type=str,
         default=None,
-        help="v0.6.0: read the system prompt from a UTF-8 file for openai_compatible or anthropic; "
+        help="v0.6.0: read the system prompt from a UTF-8 file for openai_compatible, anthropic, or gemini; "
         "cannot be combined with --system-prompt.",
     )
     run_parser.add_argument(
@@ -673,9 +712,10 @@ def build_parser() -> argparse.ArgumentParser:
         dest="key_env_name",
         type=str,
         default=None,
-        help="v0.6.0: environment variable holding the API key for an openai_compatible run. "
-        "The name is not stored with a run, so it is required when the run used a remote "
-        "endpoint; local endpoints default to OPENAI_API_KEY.",
+        help="v0.6.0: environment variable holding the API key for an openai_compatible or anthropic run. "
+        "The name is not stored with a run, so it is required only when the stored endpoint is neither "
+        "local nor the provider's own API host "
+        "(default: OPENAI_API_KEY for openai_compatible, ANTHROPIC_API_KEY for anthropic).",
     )
 
     runs_compare_p = runs_subparsers.add_parser(
@@ -712,7 +752,7 @@ def build_parser() -> argparse.ArgumentParser:
     rank_src = rank_parser.add_mutually_exclusive_group(required=True)
     rank_src.add_argument("--runs", nargs="+", default=None, help="Run IDs (run_...) or repeat group IDs (grp_...).")
     rank_src.add_argument("--results", nargs="+", default=None, help="Evaluation result JSON files.")
-    rank_parser.add_argument("--metric", required=True, type=str)
+    rank_parser.add_argument("--metric", required=True, type=str, help="Metric name to rank runs by (e.g., exact_match).")
     rank_parser.add_argument(
         "--baseline",
         type=str,
@@ -773,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
                              help="Power the plan must reach (default: 0.8).")
     plan_parser.add_argument("--output", type=str, default=None,
                              help="Write the plan to this file instead of stdout.")
-    plan_parser.add_argument("--format", choices=["json", "markdown", "csv", "html"], default="markdown")
+    plan_parser.add_argument("--format", choices=["json", "markdown", "csv", "html"], default="markdown", help="Output format (default: markdown).")
 
     judge_parser = subparsers.add_parser(
         "judge",
@@ -975,7 +1015,7 @@ def build_parser() -> argparse.ArgumentParser:
     # 11b. doctor (v0.6.0 new: offline environment checks)
     doctor_parser = subparsers.add_parser(
         "doctor",
-        help="v0.6.0: check Python, optional extras and the API key variable offline; print fixes.",
+        help="v0.6.0: check Python, optional extras, the API key variable, the experiments folder and an optional pricing file offline; print fixes.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_examples(
             "openbench doctor",
@@ -988,7 +1028,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--provider",
         type=str,
         default=None,
-        help="Provider whose default API key variable should be checked. Hosted providers "
+        help="v0.6.0: provider whose default API key variable should be checked. Hosted providers "
         "require a key; --api-key-env overrides the provider default.",
     )
     doctor_parser.add_argument(
@@ -1005,8 +1045,8 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument(
         "--experiments-dir",
         type=str,
-        default="./experiments",
-        help="v0.6.0: directory where experiment runs are stored (default: ./experiments).",
+        default="experiments",
+        help="v0.6.0: directory where experiment runs are stored (default: experiments).",
     )
     doctor_parser.add_argument(
         "--pricing-file",
@@ -1094,19 +1134,49 @@ def build_parser() -> argparse.ArgumentParser:
     ana_src = ana_parser.add_mutually_exclusive_group(required=True)
     ana_src.add_argument("--runs", nargs="+", default=None, help="Run IDs (run_...) or repeat group IDs (grp_...).")
     ana_src.add_argument("--results", nargs="+", default=None, help="Evaluation result JSON files.")
-    ana_parser.add_argument("--experiments-dir", type=str, default=None)
-    ana_parser.add_argument("--metrics", nargs="+", default=None)
+    ana_parser.add_argument(
+        "--experiments-dir", type=str, default=None,
+        help="Directory holding the stored runs (default: experiments).",
+    )
+    ana_parser.add_argument(
+        "--metrics", nargs="+", default=None,
+        help="Metric names to compare (default: all metrics shared by the inputs).",
+    )
     ana_parser.add_argument("--baseline", type=str, default=None, help="Arm ID or model name of the baseline.")
     ana_parser.add_argument("--ids-file", type=str, default=None, help="Restrict the analysis to these record IDs.")
-    ana_parser.add_argument("--confidence-level", type=float, default=0.95)
-    ana_parser.add_argument("--resamples", type=int, default=10_000)
-    ana_parser.add_argument("--permutations", type=int, default=9_999)
+    ana_parser.add_argument(
+        "--confidence-level", type=float, default=0.95,
+        help="Confidence level for bootstrap intervals (default: 0.95).",
+    )
+    ana_parser.add_argument(
+        "--resamples", type=int, default=10_000,
+        help="Number of bootstrap resamples (default: 10000).",
+    )
+    ana_parser.add_argument(
+        "--permutations", type=int, default=9_999,
+        help="Number of random sign flips to sample for permutation tests (default: 9999).",
+    )
     ana_parser.add_argument("--seed", type=int, default=0, help="Statistical analysis seed (default 0).")
-    ana_parser.add_argument("--missing-policy", choices=["complete_case", "missing_as_failure"], default="complete_case")
-    ana_parser.add_argument("--correction", choices=["holm", "bh", "none"], default="holm")
-    ana_parser.add_argument("--min-practical-difference", type=float, default=None)
+    ana_parser.add_argument(
+        "--missing-policy", choices=["complete_case", "missing_as_failure"], default="complete_case",
+        help="Use items valid in both arms (complete_case, default) or score missing and "
+        "invalid outputs as zero (missing_as_failure).",
+    )
+    ana_parser.add_argument(
+        "--correction", choices=["holm", "bh", "none"], default="holm",
+        help="Adjust difference-test p-values with holm for family-wise error, bh for false "
+        "discovery rate, or none for no adjustment (default: holm).",
+    )
+    ana_parser.add_argument(
+        "--min-practical-difference", type=float, default=None,
+        help="Threshold in metric units for interpreting practical importance (default: "
+        "unset).",
+    )
     ana_parser.add_argument("--equivalence-margin", type=float, default=None, help="Pre-specified TOST margin (metric units).")
-    ana_parser.add_argument("--alpha", type=float, default=0.05)
+    ana_parser.add_argument(
+        "--alpha", type=float, default=0.05,
+        help="Significance level for hypothesis tests (default: 0.05).",
+    )
     ana_parser.add_argument(
         "--continuous-equivalence",
         choices=["descriptive", "empirical_bernstein"],
@@ -1114,17 +1184,31 @@ def build_parser() -> argparse.ArgumentParser:
         help="v0.5.0: equivalence method for continuous metrics. 'empirical_bernstein' can establish "
         "equivalence (finite-sample guarantee, needs many items); 'descriptive' reports v0.4.0 values only.",
     )
-    ana_parser.add_argument("--stratified-bootstrap", action="store_true")
+    ana_parser.add_argument(
+        "--stratified-bootstrap", action="store_true",
+        help="Resample items within each category during bootstrap (default: off).",
+    )
     ana_parser.add_argument(
         "--cluster-by", metavar="METADATA_PATH",
         help="Resample and sign-flip whole groups in paired comparisons (e.g. metadata.cluster_id). "
         "Items without an ID each form their own group. Incompatible with --stratified-bootstrap, "
         "--stratum-tests and --equivalence-margin.",
     )
-    ana_parser.add_argument("--stratum-tests", action="store_true")
+    ana_parser.add_argument(
+        "--stratum-tests", action="store_true",
+        help="Run tests by category and difficulty instead of only reporting summaries "
+        "(default: off).",
+    )
     ana_parser.add_argument("--exploratory", action="store_true", help="Descriptive-only comparison of incompatible inputs.")
-    ana_parser.add_argument("--exploratory-reason", type=str, default=None)
-    ana_parser.add_argument("--output", type=str, default=None)
+    ana_parser.add_argument(
+        "--exploratory-reason", type=str, default=None,
+        help="Explain why incompatible inputs are being compared (required with "
+        "--exploratory).",
+    )
+    ana_parser.add_argument(
+        "--output", type=str, default=None,
+        help="Write the analysis report to this path (default: stdout).",
+    )
     ana_parser.add_argument(
         "--format", choices=["json", "markdown", "csv", "html"], default=None,
         help="Report format. If omitted, infer it from --output (.html, .htm, .md, .markdown, "
@@ -1223,6 +1307,7 @@ def build_parser() -> argparse.ArgumentParser:
 #: step with ``_default_api_key_env``.
 _DOCTOR_DEFAULT_VARIABLE_NAMES: dict[str, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
     **{name: "OPENAI_API_KEY" for name in _OPENAI_COMPATIBLE_NAMES},
 }
 _DOCTOR_FALLBACK_VARIABLE_NAME = "OPENAI_API_KEY"
@@ -1233,6 +1318,8 @@ def _default_api_key_env(provider: str) -> str | None:
     key = provider.strip().lower()
     if key == "anthropic":
         return DEFAULT_ANTHROPIC_API_KEY_ENV
+    if key == "gemini":
+        return DEFAULT_GEMINI_API_KEY_ENV
     if key in _OPENAI_COMPATIBLE_NAMES:
         return DEFAULT_API_KEY_ENV
     return None
@@ -1266,6 +1353,9 @@ def _instantiate_provider_from_args_or_profile(
         if key == "anthropic":
             default_endpoint = DEFAULT_ANTHROPIC_ENDPOINT
             adapter = "anthropic"
+        elif key == "gemini":
+            default_endpoint = DEFAULT_GEMINI_ENDPOINT
+            adapter = "gemini"
         else:
             default_endpoint = DEFAULT_OPENAI_COMPATIBLE_ENDPOINT
             adapter = "openai_compatible"
@@ -1967,7 +2057,7 @@ def _handle_run(args: argparse.Namespace) -> int:
     if system_prompt is not None:
         if str(provider_name).strip().lower() not in _SYSTEM_PROMPT_PROVIDERS:
             print(
-                "Error: --system-prompt is only supported for the openai_compatible and anthropic providers.",
+                "Error: --system-prompt is only supported for the openai_compatible, anthropic, and gemini providers.",
                 file=sys.stderr,
             )
             return 2
@@ -1975,7 +2065,7 @@ def _handle_run(args: argparse.Namespace) -> int:
     if system_prompt_file is not None:
         if str(provider_name).strip().lower() not in _SYSTEM_PROMPT_PROVIDERS:
             print(
-                "Error: --system-prompt-file is only supported for the openai_compatible and anthropic providers.",
+                "Error: --system-prompt-file is only supported for the openai_compatible, anthropic, and gemini providers.",
                 file=sys.stderr,
             )
             return 2
@@ -2121,7 +2211,7 @@ def _handle_run(args: argparse.Namespace) -> int:
             prompt_tokens = (
                 sum(estimate_local_tokens(record.prompt) for record in dataset) * repeat_count
             )
-            # A system prompt is sent with every request (openai_compatible / anthropic).
+            # A system prompt is sent with every request (openai_compatible / anthropic / gemini).
             system_text = (
                 prov_cfg.get("system_prompt")
                 if str(provider_name).strip().lower() in _SYSTEM_PROMPT_PROVIDERS
@@ -2493,6 +2583,13 @@ def _generation_config_from_stored(gen: dict[str, Any]) -> GenerationConfig:
 #: and the API that the default variable is named after.
 _DEFAULT_KEY_VARIABLE_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "api.openai.com"})
 _ANTHROPIC_DEFAULT_KEY_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "api.anthropic.com"})
+_GEMINI_DEFAULT_KEY_HOSTS = frozenset(
+    {"localhost", "127.0.0.1", "::1", "generativelanguage.googleapis.com"}
+)
+_DEFAULT_KEY_HOSTS_BY_PROVIDER = {
+    "anthropic": _ANTHROPIC_DEFAULT_KEY_HOSTS,
+    "gemini": _GEMINI_DEFAULT_KEY_HOSTS,
+}
 
 
 class _ResumeKeyVariableError(ConfigurationError):
@@ -2513,9 +2610,7 @@ def _resume_key_variable(info: dict[str, Any], key_env_name: str | None) -> str 
     default_var = _default_api_key_env(provider_key)
     if default_var is None:
         return None
-    default_hosts = (
-        _ANTHROPIC_DEFAULT_KEY_HOSTS if provider_key == "anthropic" else _DEFAULT_KEY_VARIABLE_HOSTS
-    )
+    default_hosts = _DEFAULT_KEY_HOSTS_BY_PROVIDER.get(provider_key, _DEFAULT_KEY_VARIABLE_HOSTS)
     if key_env_name is not None:
         return key_env_name
     endpoint = (info.get("generation_configuration") or {}).get("endpoint")

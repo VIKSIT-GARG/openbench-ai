@@ -10,8 +10,10 @@ On the `main` branch, not yet on PyPI. Help texts mark these options with `v0.6.
 
 ### Added
 - **Bradley-Terry ratings:** `preferences analyze --ratings bradley-terry` fits Bradley-Terry strengths by maximum likelihood (MM, no new dependencies): ties count as half a win, `neither` is excluded from the fit but kept in the summary, and disconnected graphs or pairs with no finite fit are reported instead of ranks. The default output is unchanged (#91, #385).
+- **Bundled datasets:** the wheel now includes the built-in `datasets/` JSONL files under `openbench/datasets/` (the sdist ships them at its root), so `DatasetCatalog()`, `openbench list-datasets` and `validate-dataset` work after `pip install openbench-ai` from any directory (#284, #390).
 - **Reasoning tokens:** when an OpenAI-compatible server reports them, runs keep the reasoning tokens counted within the completion tokens, including after a resume or a cache hit. `runs show` prints them as "of which N reasoning", and the performance summary adds `total_reasoning_tokens`. Output is unchanged when a server does not report them (#359, #367).
 - **Native `anthropic` provider:** standard-library-only adapter for Anthropic's `/v1/messages` API with `--api-key-env` (`ANTHROPIC_API_KEY` default), top-level `--system-prompt`, token usage reporting, and rate-limit/retry support (#282, #301).
+- **Native `gemini` provider:** standard-library-only adapter for Google Gemini's `generateContent` API with `--api-key-env` (`GEMINI_API_KEY` default, `x-goog-api-key` header), `systemInstruction` via `--system-prompt`, token usage reporting, and rate-limit/retry support (#285, #302).
 - **Multilingual dataset:** 12 Hindi items (translation, simple QA, arithmetic, and reading comprehension) in `datasets/multilingual/indian_languages.jsonl` (#81, #300); the original multilingual snapshot is unchanged.
 - **Multilingual dataset:** 8 Gujarati items covering translation, short answers, arithmetic, and reading comprehension in `datasets/multilingual/indian_languages.jsonl` (#303, #345).
 - **Multilingual dataset:** 10 Telugu items covering translation, short answers, arithmetic, and reading comprehension in `datasets/multilingual/indian_languages.jsonl` (#349, #351).
@@ -49,6 +51,7 @@ On the `main` branch, not yet on PyPI. Help texts mark these options with `v0.6.
 - Ranking and Monte Carlo sign-flip tests are about 4.8 times faster on large comparisons, with bit-for-bit identical results for every seed (#73, #240).
 
 ### Fixed
+- **Anthropic provider check:** follow model list pages to find the configured model (#380).
 - **Packaging:** include Hypothesis in the `all` extra so property-based tests collect after installing `.[all]` (#371).
 - Keep Unicode line and paragraph separators (such as `U+2028`) inside JSONL records in the response cache, history store, run log reader, annotation importer and contamination corpus reader (#288, #289).
 - JSONL dataset files keep Unicode line and paragraph separators (such as `U+2028`) inside a record: dataset loading, `import-dataset` and quality audits split records on newlines only (#286).
@@ -69,6 +72,9 @@ On the `main` branch, not yet on PyPI. Help texts mark these options with `v0.6.
 - Help text for the `serve`, `dataset-card` and `judge` cache options, in `--help` and `docs/cli_reference.md` (#348, #356).
 - Help text for the `rank` and `plan` options, in `--help` and `docs/cli_reference.md` (#353, #361). `rank --ids-file` now says the file can be plain text with one ID per line or a JSON array.
 - Help text for the remaining `judge` options in `--help` and `docs/cli_reference.md` (#372).
+- Help text for the remaining 13 `analyze` options, in `--help` and the CLI reference (#378, #389).
+- Help text for `rank --metric` and `plan --format`, a clearer note on when `runs resume` needs `--api-key-env`, and a `doctor` description that matches what it checks (#370, #383).
+- Help text for the `history list`, `show` and `compare` options and arguments, in `--help` and `docs/cli_reference.md` (#340, #396).
 - The troubleshooting example for an unknown provider shows the current message, with aliases.
 
 ### Maintenance
@@ -80,6 +86,7 @@ On the `main` branch, not yet on PyPI. Help texts mark these options with `v0.6.
 - Property-based tests for the statistics module with Hypothesis, in a fixed, repeatable CI profile. `hypothesis` is added to the `dev` extra only (#74, #278).
 - CI type-checks `quality.py`, `paired.py` and the `stats` package with mypy, against Python 3.10 (#94; #261, #262, #264, #268).
 - The offline rank and plan example test passes on Windows: its subprocess now also gets `SystemDrive` (#368, #369).
+- An optional pre-commit hook runs the Ruff lint check on each commit, and CI pins Ruff 0.17.6 so local and CI results agree (#84, #233).
 
 ## [0.5.1] - 2026-11-30
 
